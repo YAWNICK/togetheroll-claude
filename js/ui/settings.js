@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 
 export function bindSettings(settings, h) {
   const st = settings.steering;
+  const hd = settings.head;
   const ranges = [
     ['s-target', 'o-target', () => st.targetCadence, (v) => { st.targetCadence = v; }, (v) => `${v} rpm`],
     ['s-sens', 'o-sens', () => st.sensitivity, (v) => { st.sensitivity = v; },
@@ -14,6 +15,9 @@ export function bindSettings(settings, h) {
     ['s-dead', 'o-dead', () => st.deadzone, (v) => { st.deadzone = v; }, (v) => `±${v} rpm`],
     ['s-smooth', 'o-smooth', () => st.smoothing, (v) => { st.smoothing = v; }, (v) => (v < 0.03 ? 'off' : `${v.toFixed(2)} s`)],
     ['s-min', 'o-min', () => st.minCadence, (v) => { st.minCadence = v; }, (v) => `${v} rpm`],
+    ['s-hdead', 'o-hdead', () => hd.deadzone, (v) => { hd.deadzone = v; }, (v) => `±${v}°`],
+    ['s-hfull', 'o-hfull', () => hd.fullTurn, (v) => { hd.fullTurn = v; }, (v) => `${v}°`],
+    ['s-hsmooth', 'o-hsmooth', () => hd.smoothing, (v) => { hd.smoothing = v; }, (v) => (v < 0.03 ? 'off' : `${Math.round(v * 100)} %`)],
     ['s-hill', 'o-hill', () => settings.hillEffect, (v) => { settings.hillEffect = v; }, (v) => `${Math.round(v * 100)} %`],
     ['s-mass', 'o-mass', () => settings.mass, (v) => { settings.mass = v; }, (v) => `${v} kg`],
     ['s-simint', 'o-simint', () => settings.simInterval, (v) => { settings.simInterval = v; h.simInterval?.(v); }, (v) => `${v.toFixed(2)} s`],
@@ -40,6 +44,8 @@ export function bindSettings(settings, h) {
   const checks = [
     ['s-autopause', () => st.autoPause, (v) => { st.autoPause = v; }],
     ['s-invert', () => st.invert, (v) => { st.invert = v; }],
+    ['s-hinvert', () => hd.invert, (v) => { hd.invert = v; }],
+    ['s-hpreview', () => hd.preview, (v) => { hd.preview = v; }],
   ];
   for (const [id, get, set] of checks) {
     const input = $(id);
@@ -48,6 +54,7 @@ export function bindSettings(settings, h) {
   }
 
   const selects = [
+    ['s-steermode', () => settings.steerMode, (v) => { settings.steerMode = v; h.steerMode?.(v); }],
     ['s-quality', () => settings.quality, (v) => { settings.quality = v; h.quality?.(v); }],
     ['s-camera', () => settings.camera, (v) => { settings.camera = v; h.camera?.(v); }],
     ['s-protocol', () => settings.protocol, (v) => { settings.protocol = v; }],
@@ -71,6 +78,7 @@ export function bindSettings(settings, h) {
     seed.value = settings.seed;
     saveSettings(settings);
   });
+  $('s-recenter').addEventListener('click', () => h.recenter?.());
   $('s-newride').addEventListener('click', () => {
     settings.seed = seed.value.trim() || settings.seed;
     saveSettings(settings);

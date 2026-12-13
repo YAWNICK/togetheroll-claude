@@ -13,6 +13,8 @@ There's no road and no fixed line to follow. You ride through an endless low-pol
 
 The trainer runs in **ERG mode**. You set the watts, and the trainer holds them at any cadence, so changing cadence changes direction without changing effort. Ride through the gates. Whether you go around the lake or weave through the forest is up to you.
 
+Prefer to keep your legs out of it? Switch to **head-tilt steering**: a webcam watches your head, and tilting it toward a shoulder turns that way (see below).
+
 Right now the game is single player, runs entirely in the browser, and has no backend.
 
 ---
@@ -40,6 +42,7 @@ The protocol code was checked against the specs and open-source browser trainer 
 | Key | Action |
 |---|---|
 | `Space` | steering on/off (off = ride straight, handy when you stop or start pedaling) |
+| `R` | head-tilt steering: make the current head position "straight" |
 | `↑` / `↓` | ERG target ±5 W (`Shift`: ±25 W) — or use the slider / buttons |
 | `W` / `S` | simulator cadence ±5 rpm |
 | `C` | camera: chase, far, top-down |
@@ -63,6 +66,26 @@ sample → spike guard → critically-damped spring (≈0.7 s) → deadzone + se
 
 Adjustable in Settings: straight cadence (default 80), sensitivity (how many rpm off-center gives a full turn), deadzone, smoothing, auto-pause threshold, invert.
 
+## Head-tilt steering (webcam)
+
+Pick **Steer with → Head tilt (camera)** on the start screen or in Settings. Tilt your head toward your left shoulder to turn left, toward the right one to turn right. Your cadence no longer steers, so you can pedal however you like.
+
+```
+camera (15 fps) → face landmarks → roll of the eye line → One Euro filter → minus "straight" → deadzone + full-turn angle → short spring → steering
+```
+
+- **Roll only:** the angle of the line between your outer eye corners. You keep looking at the screen, and it barely depends on where the camera sits.
+- **Calibration:** when the camera starts, the first second you hold your head still counts as straight, so a crooked camera doesn't matter. Press `R` (or *Recenter*) after moving the camera or yourself.
+- **15 fps is plenty:** it adds ~33 ms of delay on average, small next to the steering spring, and it's still well above twice the frequency of pedaling sway (your head rocks once per crank turn, ~1–2 Hz). The game asks the camera for 15 fps and also skips frames in code, since many webcams ignore the request.
+- **Pedaling sway** is mostly absorbed by the deadzone (default ±3°). If your head moves more than that, raise the deadzone or the smoothing.
+- **Face lost** (drinking, looking down, standing up): the last steering is held for a moment, then you ride straight. Looking far to the side pauses steering too.
+- **Tuning page:** [`tools/headtrack.html`](tools/headtrack.html) shows the camera with a live plot of raw tilt, filtered tilt and steering, plus how much your head wobbles. Run it on the bike at a few cadences. Values you set there are used by the game, and *Record* saves a CSV.
+- Adjustable in Settings: deadzone, tilt for a full turn (default 15°), smoothing, invert, camera picture on/off.
+
+**Privacy:** the video is analyzed in your browser by [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) and never leaves your computer. The library and model are served from this site (`vendor/mediapipe`), not from a CDN. MediaPipe has built-in usage logging (task name, timings, OS type; no images) that it sends to Google. The page's Content-Security-Policy (`connect-src 'self'`) blocks it, so the browser console shows one blocked request about a minute after the camera starts. That is expected.
+
+Head tracking needs a webcam and a secure page (`https` or `localhost`). The ~19 MB of model files only download the first time you pick head tilt, and the browser caches them.
+
 Speed is virtual. A physics model (aero drag, rolling resistance, gravity, 85 kg rider + bike) turns your actual power into speed. Slopes count at 50% by default (*Hill effect*). Sand and lakes are slow on purpose, which gives you a reason to steer around them.
 
 ## The world: why it's procedural and seeded
@@ -78,7 +101,7 @@ Hand-made courses can be added later on top of the same world code.
 
 ## Development
 
-No build step: plain ES modules plus a vendored copy of [three.js](https://threejs.org) r180 (MIT, in `vendor/three`).
+No build step: plain ES modules plus vendored copies of [three.js](https://threejs.org) r180 (MIT, in `vendor/three`) and [MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe/tasks-vision) 1.4.0 with the `face_landmarker.task` float16 model (Apache-2.0, in `vendor/mediapipe`, loaded only for head-tilt steering).
 
 ```sh
 python3 -m http.server 8080   # then open http://localhost:8080
@@ -97,16 +120,20 @@ js/trainer/   ftms.js, fec.js, cps.js   protocol encode/parse (pure, unit-tested
               bluetooth.js              Web Bluetooth connection, write queue, reconnect
               simulator.js              keyboard-driven pretend trainer
 js/game/      steering.js               cadence → steering pipeline (pure, unit-tested)
+              headsteering.js           head pose → steering pipeline (pure, unit-tested)
               collision.js              trees/rocks: push-out + swing around (pure, unit-tested)
               physics.js, telemetry.js  power → speed, sample freshness/data rate
 js/world/     noise.js, terrain.js      seeded noise, heights, forests, lakes, objects
               gates.js                  gate trail generation + crossing detection
 js/render/    scene/chunks/rider/gates3d/camera (three.js)
-js/ui/        hud.js, minimap.js, settings.js
+js/input/     facetracker.js            webcam + MediaPipe face landmarks, 15 Hz
+js/ui/        hud.js, minimap.js, settings.js, camerapreview.js
+tools/        headtrack.html            head tracking test / tuning page
 ```
 
 ## Ideas for next steps
-- More steering modes to choose from (e.g. power surges, left/right balance on trainers that report it, head tilt via webcam).
+- More steering modes to choose from (e.g. power surges, left/right balance on trainers that report it).
+- Head tilt: tune the defaults on real rides; maybe a hybrid with cadence for long turns.
 - Hand-made short courses with time trials.
 - Multiplayer on a shared seed.
 - Heart-rate strap support, ride export (.fit).

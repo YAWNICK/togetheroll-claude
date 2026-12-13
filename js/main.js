@@ -1,4 +1,4 @@
-// togetheroll — entry point: wires trainer → telemetry → steering/physics → world → render/HUD.
+// togetheroll — entry point: wires trainer/camera → telemetry → steering/physics → world → render/HUD.
 import { SceneRig, QUALITY } from './render/scene.js';
 import { ChunkManager } from './render/chunks.js';
 import { RiderModel } from './render/rider.js';
@@ -8,6 +8,8 @@ import { World, WATER_LEVEL } from './world/terrain.js';
 import { GateTrail, angleDiff } from './world/gates.js';
 import { randomSeedName } from './world/noise.js';
 import { CadenceSteering } from './game/steering.js';
+import { HeadSteering } from './game/headsteering.js';
+import { FaceTracker } from './input/facetracker.js';
 import { stepSpeed, SURFACES, RIDER } from './game/physics.js';
 import { resolveCollisions, createContact } from './game/collision.js';
 import { Telemetry } from './game/telemetry.js';
@@ -17,6 +19,7 @@ import { loadSettings, saveSettings } from './config.js';
 import { Hud } from './ui/hud.js';
 import { Minimap } from './ui/minimap.js';
 import { bindSettings } from './ui/settings.js';
+import { drawFaceOverlay } from './ui/camerapreview.js';
 
 const MAX_CURVATURE = 1 / 9; // full steering lock = 9 m turning radius
 const MAX_YAW_RATE = 1.3; // rad/s
@@ -49,6 +52,8 @@ const cam = new ChaseCamera(rig.camera);
 cam.setMode(settings.camera);
 const telemetry = new Telemetry();
 const steering = new CadenceSteering();
+const head = new HeadSteering();
+const tracker = new FaceTracker($('cam-video')); // the camera only starts in head-tilt mode while riding
 const hud = new Hud();
 const minimap = new Minimap($('minimap'));
 
@@ -105,6 +110,8 @@ function resetRide() {
   cam.initialized = false;
 }
 
+const headMode = () => settings.steerMode === 'head';
+
 function startRiding() {
   if (!state.world || state.world.seedName !== settings.seed || state.trail.difficulty !== settings.difficulty) newWorld();
   else resetRide();
@@ -114,9 +121,62 @@ function startRiding() {
   hud.show();
   hud.setSimVisible(trainer?.kind === 'sim');
   hud.setSteeringEnabled(settings.steering.enabled);
-  hud.setInvert(settings.steering.invert);
+  hud.setSteerMode(settings);
   hud.setTarget(settings.targetPower);
   minimap.resize();
+  if (headMode()) startCamera();
+}
+
+// ------------------------------------------------------------------ head-tilt steering (camera)
+
+tracker.on('pose', ({ t, pose, landmarks }) => {
+  if (!headMode()) return;
+  if (head.pushPose(t, pose, settings.head) === 'calibrated') hud.toast('Head steering calibrated: this is straight', 'good');
+  if (settings.head.preview) drawFaceOverlay($('cam-overlay'), landmarks, head.calibrated ? head.neutralRoll : null, head.status);
+});
+
+tracker.on('state', ({ state: camState, message }) => {
+  hud.setCameraState(camState, message);
+  if (camState !== 'running') drawFaceOverlay($('cam-overlay'), null, null);
+  if (camState === 'error' && headMode()) {
+    hud.toast(`${message} Steering by cadence.`, 'bad', 5000);
+    setSteerMode('cadence');
+  }
+});
+
+async function startCamera() {
+  head.reset();
+  tracker.setPaused(state.paused);
+  try {
+    await tracker.start();
+  } catch { /* the tracker's 'state' event reports the error */ }
+}
+
+function setSteerMode(mode) {
+  settings.steerMode = mode === 'head' ? 'head' : 'cadence';
+  saveSettings(settings);
+  applySteerMode();
+}
+
+function applySteerMode() {
+  const isHead = headMode();
+  $('start-steer').value = settings.steerMode;
+  $('how-cadence').hidden = isHead;
+  $('how-head').hidden = !isHead;
+  $('tagline').textContent = isHead ? 'No road. No line. Your head steers.' : 'No road. No line. Your legs steer.';
+  hud.setSteerMode(settings);
+  if (!isHead) {
+    tracker.stop();
+    head.reset();
+  } else if (state.phase === 'riding') {
+    startCamera();
+  }
+}
+
+function recenter() {
+  if (!headMode() || !tracker.running) return;
+  head.calibrate(performance.now() / 1000);
+  hud.toast('Recentering: hold your head straight…', 'info', 1200);
 }
 
 // ------------------------------------------------------------------ trainer
@@ -210,6 +270,7 @@ function applyQuality(q) {
 function setPaused(p) {
   if (state.phase !== 'riding') return;
   state.paused = p;
+  tracker.setPaused(p);
   $('paused').hidden = !p;
   $('btn-pause').textContent = p ? 'Resume' : 'Pause';
 }
@@ -220,7 +281,9 @@ function simulate(dt, t) {
   const { world, trail } = state;
   const s = settings.steering;
 
-  const steer = steering.update(dt, s, telemetry.cadenceStale(t));
+  // Cadence steering always runs: it also smooths the cadence for the HUD and the rider's legs.
+  const cadenceSteer = steering.update(dt, s, telemetry.cadenceStale(t));
+  const steer = headMode() ? head.update(dt, t, settings.head, s.enabled) : cadenceSteer;
   const power = telemetry.updatePower(dt, t);
 
   // slope along the direction of travel
@@ -240,7 +303,7 @@ function simulate(dt, t) {
 
   state.speed = stepSpeed(state.speed, power, dt, grade, SURFACES[surface].crr, { ...RIDER, mass: settings.mass });
 
-  // cadence steering → turning radius (no turning on the spot)
+  // steering → turning radius (no turning on the spot)
   const yawRate = Math.max(-MAX_YAW_RATE, Math.min(MAX_YAW_RATE, state.speed * steer * MAX_CURVATURE));
   state.yawRate = yawRate;
   state.heading += yawRate * dt;
@@ -318,7 +381,8 @@ function frame(nowMs) {
   rig.render();
 
   if (riding) {
-    hud.updateSteer(steering, settings, telemetry.cadenceStale(t) ? null : lastRaw);
+    if (headMode()) hud.updateHeadSteer(head, settings);
+    else hud.updateSteer(steering, settings, telemetry.cadenceStale(t) ? null : lastRaw);
     minimap.draw(state, state.trail, t);
     hudTimer -= dt;
     if (hudTimer <= 0) {
@@ -332,8 +396,9 @@ function frame(nowMs) {
         distance: state.distance,
         time: state.time,
         avgPower: state.time > 0 ? state.energy / state.time : 0,
-        steerStatus: steering.status,
-        steerTarget: steering.steerTarget,
+        steerStatus: headMode() ? head.status : steering.status,
+        steerTarget: headMode() ? head.steerTarget : steering.steerTarget,
+        tilt: headMode() && head.status === 'active' ? head.tilt : null,
         trail: state.trail,
         x: state.x, z: state.z, heading: state.heading,
       });
@@ -390,6 +455,7 @@ $('start-dice').addEventListener('click', blurAfter(() => {
   saveSettings(settings);
   newWorld();
 }));
+$('start-steer').addEventListener('change', () => { setSteerMode($('start-steer').value); $('start-steer').blur(); });
 $('start-difficulty').value = settings.difficulty;
 $('start-difficulty').addEventListener('change', () => {
   settings.difficulty = $('start-difficulty').value;
@@ -414,6 +480,7 @@ $('btn-pause').addEventListener('click', blurAfter(() => setPaused(!state.paused
 $('paused').addEventListener('click', () => setPaused(false));
 
 $('btn-steer').addEventListener('click', blurAfter(() => setSteering(!settings.steering.enabled)));
+$('btn-recenter').addEventListener('click', blurAfter(recenter));
 $('erg-down').addEventListener('click', blurAfter((e) => setTarget(settings.targetPower - (e.shiftKey ? 25 : 5))));
 $('erg-up').addEventListener('click', blurAfter((e) => setTarget(settings.targetPower + (e.shiftKey ? 25 : 5))));
 $('erg-slider').addEventListener('input', () => setTarget(Number($('erg-slider').value)));
@@ -424,7 +491,9 @@ $('sim-slider').addEventListener('input', () => setSimCadence(Number($('sim-slid
 $('sim-slider').addEventListener('change', () => $('sim-slider').blur());
 
 const settingsUi = bindSettings(settings, {
-  changed: () => hud.setInvert(settings.steering.invert),
+  changed: () => hud.setSteerMode(settings),
+  steerMode: (m) => setSteerMode(m),
+  recenter: () => { recenter(); closeSettings(); },
   quality: (q) => applyQuality(q),
   camera: (m) => cam.setMode(m),
   simInterval: (v) => { if (trainer?.kind === 'sim') trainer.setInterval(v); },
@@ -461,6 +530,7 @@ window.addEventListener('keydown', (e) => {
     case 'KeyS': setSimCadence((trainer?.cadenceCommand ?? 80) - (e.shiftKey ? 1 : 5)); break;
     case 'KeyC': settings.camera = cam.cycle(); saveSettings(settings); hud.toast(`Camera: ${settings.camera}`, 'info', 900); break;
     case 'KeyP': setPaused(!state.paused); break;
+    case 'KeyR': recenter(); break;
     case 'Escape': if (state.paused) setPaused(false); break;
     default: break;
   }
@@ -469,7 +539,8 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => minimap.resize());
 
 newWorld();
+applySteerMode();
 requestAnimationFrame(frame);
 
 // Handy for debugging from the console (and for automated tests).
-window.togetheroll = { state, settings, steering, telemetry, rig, get trainer() { return trainer; }, startRiding, useSimulator };
+window.togetheroll = { state, settings, steering, head, tracker, telemetry, rig, get trainer() { return trainer; }, startRiding, useSimulator };

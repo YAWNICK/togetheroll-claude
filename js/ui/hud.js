@@ -19,6 +19,26 @@ const STATUS_TEXT = {
   off: 'Steering off — riding straight',
 };
 
+const HEAD_STATUS_TEXT = {
+  waiting: 'Waiting for the camera…',
+  calibrating: 'Calibrating — hold your head straight',
+  lost: 'Face not found — riding straight',
+  away: 'Looking away — riding straight',
+  off: 'Steering off — riding straight',
+};
+
+const HEAD_HINT = {
+  calibrating: 'Look at the screen and hold your head straight…',
+  lost: 'Face not found: look at the screen to steer',
+  away: 'Look back at the screen to steer',
+};
+
+const CAMERA_TEXT = {
+  off: 'Camera off',
+  starting: 'Starting camera…',
+  running: 'Camera on',
+};
+
 export class Hud {
   constructor() {
     const ids = [
@@ -26,11 +46,12 @@ export class Hud {
       'erg-slider', 'm-cadence', 'steer-status', 'needle', 'raw-tick', 'deadband', 'btn-steer', 'steer-label',
       'm-speed', 'm-grade', 'm-dist', 'm-time', 'm-avgpower', 'gate-num', 'gate-dist', 'gate-arrow',
       'gate-hits', 'gate-total', 'gate-streak', 'gate-best', 'toast', 'steer-hint', 'sim-panel', 'sim-cadence',
-      'sim-slider', 'zone-left', 'zone-right',
+      'sim-slider', 'zone-left', 'zone-right', 'steer-title', 'cam-panel', 'cam-view', 'cam-video', 'cam-status',
     ];
     this.el = {};
     for (const id of ids) this.el[id] = $(id);
     this._toastTimer = null;
+    this.mode = 'cadence';
   }
 
   show() { this.el.hud.hidden = false; }
@@ -75,9 +96,27 @@ export class Hud {
     if (Number(this.el['sim-slider'].value) !== rpm) this.el['sim-slider'].value = rpm;
   }
 
-  setInvert(invert) {
-    this.el['zone-left'].textContent = invert ? '◀ LEFT · slower' : '◀ LEFT · faster';
-    this.el['zone-right'].textContent = invert ? 'faster · RIGHT ▶' : 'slower · RIGHT ▶';
+  /** Labels and panels for the steering mode ('cadence' | 'head'). */
+  setSteerMode(settings) {
+    const head = settings.steerMode === 'head';
+    this.mode = head ? 'head' : 'cadence';
+    const invert = head ? settings.head.invert : settings.steering.invert;
+    this.el['steer-title'].textContent = head ? 'Head steering' : 'Cadence steering';
+    const [l, r] = head ? ['tilt left', 'tilt right'] : ['faster', 'slower'];
+    this.el['zone-left'].textContent = `◀ LEFT · ${invert ? r : l}`;
+    this.el['zone-right'].textContent = `${invert ? l : r} · RIGHT ▶`;
+    this.el['cam-panel'].hidden = !head;
+    this.el['cam-view'].classList.toggle('collapsed', !settings.head.preview);
+    this.el['raw-tick'].title = head ? 'Unfiltered head tilt' : 'Latest trainer sample';
+    if (!head) this.el['steer-hint'].classList.remove('show');
+  }
+
+  setCameraState(state, message) {
+    const el = this.el['cam-status'];
+    el.textContent = state === 'error' ? message : (CAMERA_TEXT[state] ?? message ?? state);
+    el.classList.toggle('warn', state === 'error');
+    const v = this.el['cam-video'];
+    if (state === 'running' && v.videoWidth) this.el['cam-view'].style.aspectRatio = `${v.videoWidth} / ${v.videoHeight}`;
   }
 
   /** Called every frame: the steering needle should glide. */
@@ -105,6 +144,26 @@ export class Hud {
     if (steering.status === 'arming') this.el['steer-hint'].textContent = `Spin up to ~${s.targetCadence} rpm — steering starts once you're in the band`;
   }
 
+  /** Head-tilt version of updateSteer: the needle shows the tilt, the deadband the deadzone. */
+  updateHeadSteer(head, settings) {
+    const s = settings.head;
+    const range = Math.max(1, s.fullTurn);
+    const sign = s.invert ? -1 : 1;
+    const pos = (deg) => 50 - sign * Math.max(-1, Math.min(1, deg / range)) * 46;
+    const needle = this.el.needle;
+    const live = head.calibrated && head.tilt != null && (head.status === 'active' || head.status === 'off');
+    needle.style.left = live ? `${pos(head.tilt).toFixed(2)}%` : '50%';
+    needle.style.opacity = live ? '1' : '0.3';
+    needle.style.setProperty('--hot', Math.abs(head.steer).toFixed(3));
+    if (live && head.rawTilt != null) this.el['raw-tick'].style.left = `${pos(head.rawTilt).toFixed(2)}%`;
+    const band = (Math.min(s.deadzone, range) / range) * 46;
+    this.el.deadband.style.left = `${50 - band}%`;
+    this.el.deadband.style.width = `${band * 2}%`;
+    const hint = settings.steering.enabled ? HEAD_HINT[head.status] : null;
+    this.el['steer-hint'].classList.toggle('show', !!hint);
+    if (hint) this.el['steer-hint'].textContent = hint;
+  }
+
   /** Called ~10× per second. */
   update(v) {
     const e = this.el;
@@ -117,11 +176,12 @@ export class Hud {
     e['m-avgpower'].textContent = Math.round(v.avgPower);
 
     let status;
+    const tilt = v.tilt != null ? ` · ${Math.abs(v.tilt).toFixed(0)}°` : '';
     if (v.steerStatus === 'active') {
-      if (Math.abs(v.steerTarget) < 0.02) status = 'Straight';
-      else status = `${v.steerTarget > 0 ? 'Turning left' : 'Turning right'} · ${Math.round(Math.abs(v.steerTarget) * 100)} %`;
+      if (Math.abs(v.steerTarget) < 0.02) status = `Straight${tilt}`;
+      else status = `${v.steerTarget > 0 ? 'Turning left' : 'Turning right'} · ${Math.round(Math.abs(v.steerTarget) * 100)} %${tilt}`;
     } else {
-      status = STATUS_TEXT[v.steerStatus] || '';
+      status = (this.mode === 'head' ? HEAD_STATUS_TEXT : STATUS_TEXT)[v.steerStatus] || '';
     }
     e['steer-status'].textContent = status;
 

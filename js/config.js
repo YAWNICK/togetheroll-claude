@@ -1,11 +1,14 @@
 // Settings with defaults, persisted in localStorage (best effort — works without it).
 import { STEERING_DEFAULTS } from './game/steering.js';
+import { HEAD_DEFAULTS } from './game/headsteering.js';
 
 const KEY = 'togetheroll.settings.v1';
 
 export const DEFAULTS = {
   targetPower: 150,
-  steering: { ...STEERING_DEFAULTS },
+  steerMode: 'cadence', // 'cadence' | 'head'
+  steering: { ...STEERING_DEFAULTS }, // cadence steering; `enabled` (Space) applies to both modes
+  head: { ...HEAD_DEFAULTS },
   hillEffect: 0.5,
   mass: 85,
   seed: '',

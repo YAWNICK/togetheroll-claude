@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Nothing on this page talks to other servers. This also stops MediaPipe's built-in usage logging. -->
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'self'">
+  <title>togetheroll · head tracking test</title>
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    html, body { overflow: auto; }
+    main { max-width: 1100px; margin: 0 auto; padding: 20px; display: grid; gap: 16px; }
+    h1 { margin: 0; font-size: 24px; }
+    h1 span { color: var(--accent); }
+    .intro { margin: 0; line-height: 1.5; }
+    .grid { display: grid; grid-template-columns: minmax(280px, 400px) 1fr; gap: 16px; align-items: start; }
+    .box { padding: 14px; display: grid; gap: 10px; }
+    .cam { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #000; border-radius: 10px; overflow: hidden; }
+    .cam video, .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); }
+    .stats { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 14px; font-variant-numeric: tabular-nums; }
+    .stats dt { color: var(--muted); }
+    .stats dd { margin: 0; font-weight: 700; }
+    .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    #plot { width: 100%; height: 300px; display: block; }
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+    .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+    .field { margin: 4px 0; }
+    #status.warn { color: var(--warn); }
+    @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+  <script type="module" src="headtrack.js"></script>
+</head>
+<body>
+  <main>
+    <h1>together<span>oll</span> · head tracking test</h1>
+    <p class="intro muted">Put the camera where it will sit when you ride, get on the bike, and watch how much your head
+      sways while you pedal at different cadences, seated and standing. The <b>wobble</b> value tells you how big the
+      deadzone needs to be. Settings changed here are saved and used by the game. Video stays on this computer.</p>
+
+    <div class="grid">
+      <div class="panel box">
+        <div class="cam" id="cam"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
+        <div class="row">
+          <button id="start" class="btn primary">Start camera</button>
+          <button id="calibrate" class="btn" disabled>Calibrate (R)</button>
+          <button id="record" class="btn ghost" disabled>Record</button>
+        </div>
+        <div id="status" class="muted small" role="status">Camera off.</div>
+        <dl class="stats">
+          <dt>Camera</dt><dd id="st-cam">–</dd>
+          <dt>Tracking</dt><dd id="st-rate">–</dd>
+          <dt>Model time</dt><dd id="st-ms">–</dd>
+          <dt>Face found</dt><dd id="st-face">–</dd>
+          <dt>Yaw</dt><dd id="st-yaw">–</dd>
+          <dt>Wobble (3 s)</dt><dd id="st-wobble">–</dd>
+        </dl>
+      </div>
+
+      <div class="panel box">
+        <div class="row" style="justify-content: space-between; align-items: baseline">
+          <div><div class="label">Tilt</div><div class="big"><span id="tilt">–</span><span class="unit">°</span></div></div>
+          <div style="text-align:right"><div class="label">Steer</div><div class="big" id="steer">–</div></div>
+        </div>
+        <canvas id="plot" aria-label="Tilt over the last 10 seconds"></canvas>
+        <div class="legend">
+          <span><i style="background:rgba(255,255,255,0.45)"></i>raw tilt</span>
+          <span><i style="background:#ff8a3d"></i>filtered tilt</span>
+          <span><i style="background:#3ddc84"></i>steer amount (after deadzone, scaled to the full-turn angle)</span>
+          <span><i style="background:rgba(61,220,132,0.25);height:10px"></i>deadzone</span>
+        </div>
+        <label class="field"><span>Deadzone <output id="o-dead"></output></span>
+          <input id="s-dead" type="range" min="0" max="10" step="0.5"></label>
+        <label class="field"><span>Tilt for a full turn <output id="o-full"></output></span>
+          <input id="s-full" type="range" min="5" max="35" step="1"></label>
+        <label class="field"><span>Smoothing <output id="o-smooth"></output></span>
+          <input id="s-smooth" type="range" min="0" max="1" step="0.05"></label>
+        <label class="check"><input id="s-invert" type="checkbox"><span>Invert (tilt left = turn right)</span></label>
+      </div>
+    </div>
+    <p class="muted small"><a href="../index.html" style="color:inherit">← back to the game</a></p>
+  </main>
+</body>
+</html>

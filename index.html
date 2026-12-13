@@ -6,6 +6,9 @@
   <title>togetheroll</title>
   <meta name="description" content="An indoor cycling game for smart trainers, in the browser. No road, no fixed line — your cadence steers.">
   <meta name="theme-color" content="#101820">
+  <!-- The game talks to no server: fetches stay on this site. This also stops the usage logging
+       built into MediaPipe (head-tilt steering). Bluetooth and the camera are not affected. -->
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'self'">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
@@ -50,6 +53,13 @@
         </div>
       </div>
       <canvas id="minimap" class="minimap" width="180" height="180" aria-label="Minimap"></canvas>
+      <div id="cam-panel" class="panel cam-panel" hidden>
+        <div id="cam-view" class="cam-view"><video id="cam-video" playsinline muted></video><canvas id="cam-overlay"></canvas></div>
+        <div class="cam-foot">
+          <span id="cam-status" class="small muted">Camera off</span>
+          <button id="btn-recenter" class="btn small ghost" title="Make the current head position straight (R)">Recenter</button>
+        </div>
+      </div>
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -75,7 +85,7 @@
 
       <div class="panel steer">
         <div class="steer-head">
-          <div class="label">Cadence steering</div>
+          <div id="steer-title" class="label">Cadence steering</div>
           <button id="btn-steer" class="toggle on" aria-pressed="true" title="Toggle steering (Space)">
             <span class="knob"></span><span id="steer-label">ON</span>
           </button>
@@ -122,11 +132,16 @@
   <div id="start" class="overlay start">
     <div class="card start-card">
       <h1 class="logo">together<span>oll</span></h1>
-      <p class="tagline">No road. No line. Your legs steer.</p>
-      <div class="how">
+      <p id="tagline" class="tagline">No road. No line. Your legs steer.</p>
+      <div id="how-cadence" class="how">
         <div class="how-item"><b>80 rpm</b><span>ride straight</span></div>
         <div class="how-item right"><b>slower</b><span>turn right</span></div>
         <div class="how-item left"><b>faster</b><span>turn left</span></div>
+      </div>
+      <div id="how-head" class="how" hidden>
+        <div class="how-item"><b>head level</b><span>ride straight</span></div>
+        <div class="how-item left"><b>tilt left</b><span>turn left</span></div>
+        <div class="how-item right"><b>tilt right</b><span>turn right</span></div>
       </div>
       <p class="muted">Your trainer runs in ERG mode: you pick the watts, it holds them at any cadence.
         Ride through the gates — whether you go around the lake or weave through the forest is up to you.</p>
@@ -145,6 +160,12 @@
             <option value="hard">Hard</option>
           </select>
         </label>
+        <label>Steer with
+          <select id="start-steer" aria-label="Steering">
+            <option value="cadence">Cadence</option>
+            <option value="head">Head tilt (camera)</option>
+          </select>
+        </label>
         <button id="start-settings" class="btn small ghost">Settings</button>
       </div>
       <p class="muted small fine">Bluetooth smart trainers with FTMS or Tacx FE-C (e.g. Tacx Flux 2 Smart).
@@ -159,6 +180,36 @@
         <h2 id="settings-title">Settings</h2>
         <button id="settings-close" class="btn ghost small" aria-label="Close settings">Close</button>
       </header>
+
+      <section>
+        <h3>Steering</h3>
+        <label class="field"><span>Steer with</span>
+          <select id="s-steermode">
+            <option value="cadence">Cadence: faster = left, slower = right</option>
+            <option value="head">Head tilt (webcam): tilt toward a shoulder to turn</option>
+          </select>
+          <small>Head tilt uses your webcam. The picture is analyzed in your browser and never leaves this computer.</small></label>
+      </section>
+
+      <section>
+        <h3>Head-tilt steering</h3>
+        <label class="field"><span>Deadzone <output id="o-hdead"></output></span>
+          <input id="s-hdead" type="range" min="0" max="10" step="0.5">
+          <small>Tilt within this band still counts as straight. Raise it if pedaling sway makes you wobble.</small></label>
+        <label class="field"><span>Tilt for a full turn <output id="o-hfull"></output></span>
+          <input id="s-hfull" type="range" min="5" max="35" step="1">
+          <small>Smaller is less work for your neck but twitchier.</small></label>
+        <label class="field"><span>Smoothing <output id="o-hsmooth"></output></span>
+          <input id="s-hsmooth" type="range" min="0" max="1" step="0.05"></label>
+        <label class="check"><input id="s-hinvert" type="checkbox"><span>Invert (tilt left = turn right)</span></label>
+        <label class="check"><input id="s-hpreview" type="checkbox"><span>Show the camera picture while riding</span></label>
+        <div class="row">
+          <button id="s-recenter" class="btn small" type="button">Recenter now (R)</button>
+          <a class="btn small ghost" href="tools/headtrack.html" target="_blank" rel="noopener">Tuning page</a>
+        </div>
+        <small class="muted">When the camera starts, the first second you hold your head still counts as straight. Recenter after moving the camera or your position on the bike.
+          The tuning page shows how much your head sways while you pedal.</small>
+      </section>
 
       <section>
         <h3>Cadence steering</h3>
@@ -229,6 +280,7 @@
         <h3>Keys</h3>
         <ul>
           <li><kbd>Space</kbd> steering on / off</li>
+          <li><kbd>R</kbd> recenter head-tilt steering</li>
           <li><kbd>↑</kbd> <kbd>↓</kbd> target watts (<kbd>Shift</kbd> ±25)</li>
           <li><kbd>W</kbd> <kbd>S</kbd> simulator cadence</li>
           <li><kbd>C</kbd> camera · <kbd>P</kbd> pause</li>

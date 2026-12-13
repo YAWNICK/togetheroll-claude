@@ -56,6 +56,7 @@ button, input, select { font: inherit; color: inherit; }
 .btn.primary { background: var(--accent); border-color: transparent; color: #1b0f05; }
 .btn.primary:hover { background: #ff9c5a; }
 .btn.ghost { background: transparent; }
+a.btn { color: inherit; text-decoration: none; display: inline-block; }
 .btn.ghost:hover { background: rgba(255, 255, 255, 0.1); }
 .btn.round { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 22px; line-height: 1; }
 .btn.round.small { width: 32px; height: 32px; font-size: 18px; }
@@ -92,6 +93,16 @@ select option { background: var(--panel-solid); }
 .gate-stats > div { display: grid; white-space: nowrap; }
 .gate-stats b { font-size: 18px; }
 .minimap { width: 180px; height: 180px; border-radius: 50%; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35); }
+
+/* camera picture for head-tilt steering; mirrored, so it moves like a mirror */
+.cam-panel { width: 180px; padding: 8px; display: grid; gap: 6px; }
+.cam-view { position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; background: #000; }
+.cam-view video, .cam-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); }
+/* preview off: keep the video in the page (browsers may stop decoding hidden video), just invisible */
+.cam-view.collapsed { height: 2px; opacity: 0; }
+.cam-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.cam-foot #cam-status { line-height: 1.25; }
+.cam-foot #cam-status.warn { color: var(--warn); }
 
 .hud-bottom {
   position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
@@ -218,6 +229,8 @@ kbd { background: rgba(255, 255, 255, 0.1); border: 1px solid var(--line); borde
   .gate-card { min-width: 0; padding: 10px; }
   .gate-line { font-size: 20px; }
   .minimap { width: 120px; height: 120px; }
+  .cam-panel { width: 120px; padding: 6px; }
+  .cam-foot .btn { display: none; }
   .hud-bottom { bottom: 8px; gap: 6px; }
   .steer { width: 100%; order: -1; }
   .erg { width: auto; flex: 1; }
