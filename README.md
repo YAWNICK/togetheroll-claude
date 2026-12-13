@@ -58,6 +58,7 @@ sample → spike guard → critically-damped spring (≈0.7 s) → deadzone + se
 - **Spring smoothing:** the displayed cadence glides toward each new sample with continuous velocity, so the bike never snaps when a sample arrives. *Smoothing* in Settings sets how long the glide takes.
 - **Spike guard:** a single implausible jump (> 35 rpm) waits for the next sample to confirm it, so a one-off glitch never yanks you sideways.
 - **Turning radius, not turn rate:** steering sets a curve radius (down to 9 m at full lock), so you turn more at speed and not at all when stopped.
+- **Trees and rocks never pin you:** a glancing hit slides you off the trunk with most of your speed. A head-on hit stops you, then the bike swings around the obstacle as you keep pedaling. It goes the way you're steering, or toward the next gate if you're riding straight. Even when you're wedged between two trees, it keeps swinging the same way until you face out of the gap.
 - **Auto-pause:** when you stop pedaling, steering goes neutral. It switches back on once you're near the straight cadence again, so spinning up from 0 rpm doesn't send you into a hard right turn. You can turn this off in Settings, and `Space` always works.
 
 Adjustable in Settings: straight cadence (default 80), sensitivity (how many rpm off-center gives a full turn), deadzone, smoothing, auto-pause threshold, invert.
@@ -96,6 +97,7 @@ js/trainer/   ftms.js, fec.js, cps.js   protocol encode/parse (pure, unit-tested
               bluetooth.js              Web Bluetooth connection, write queue, reconnect
               simulator.js              keyboard-driven pretend trainer
 js/game/      steering.js               cadence → steering pipeline (pure, unit-tested)
+              collision.js              trees/rocks: push-out + swing around (pure, unit-tested)
               physics.js, telemetry.js  power → speed, sample freshness/data rate
 js/world/     noise.js, terrain.js      seeded noise, heights, forests, lakes, objects
               gates.js                  gate trail generation + crossing detection

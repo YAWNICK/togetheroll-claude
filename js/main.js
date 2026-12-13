@@ -9,6 +9,7 @@ import { GateTrail, angleDiff } from './world/gates.js';
 import { randomSeedName } from './world/noise.js';
 import { CadenceSteering } from './game/steering.js';
 import { stepSpeed, SURFACES, RIDER } from './game/physics.js';
+import { resolveCollisions, createContact } from './game/collision.js';
 import { Telemetry } from './game/telemetry.js';
 import { BluetoothTrainer, bluetoothSupport } from './trainer/bluetooth.js';
 import { SimulatorTrainer } from './trainer/simulator.js';
@@ -19,7 +20,6 @@ import { bindSettings } from './ui/settings.js';
 
 const MAX_CURVATURE = 1 / 9; // full steering lock = 9 m turning radius
 const MAX_YAW_RATE = 1.3; // rad/s
-const RIDER_RADIUS = 0.45; // m, for collisions
 const TARGET_MIN = 25;
 const TARGET_MAX = 1000;
 
@@ -72,6 +72,7 @@ const state = {
   energy: 0,
   bumpCooldown: 0,
   waterCooldown: 0,
+  contact: createContact(), // obstacle contact memory (which way the bike swings around)
   orbit: 0,
 };
 
@@ -97,7 +98,7 @@ function newWorld() {
 function resetRide() {
   Object.assign(state, {
     x: 0, z: 0, heading: 0, speed: 0, yawRate: 0, grade: 0, pitch: 0, lean: 0,
-    distance: 0, time: 0, energy: 0, bumpCooldown: 0, waterCooldown: 0,
+    distance: 0, time: 0, energy: 0, bumpCooldown: 0, waterCooldown: 0, contact: createContact(),
   });
   state.y = state.world.meshHeightAt(0, 0);
   steering.reset();
@@ -247,7 +248,7 @@ function simulate(dt, t) {
   const prev = { x: state.x, z: state.z };
   state.x += Math.sin(state.heading) * state.speed * dt;
   state.z += Math.cos(state.heading) * state.speed * dt;
-  collide(dt, prev);
+  collide(dt, prev, steer);
 
   const moved = Math.hypot(state.x - prev.x, state.z - prev.z);
   for (const ev of trail.update(prev, state)) {
@@ -267,27 +268,14 @@ function simulate(dt, t) {
   state.pitch += (Math.atan(rawGrade) - state.pitch) * (1 - Math.exp(-dt * 6));
 }
 
-function collide(dt, prev) {
+function collide(dt, prev, steer) {
   const { world, trail } = state;
   const obstacles = world.obstaclesNear(state.x, state.z, 4, (o) => !trail.clearsObject(o.x, o.z));
-  let hit = null;
-  for (const o of obstacles) {
-    const dx = state.x - o.x;
-    const dz = state.z - o.z;
-    const d = Math.hypot(dx, dz);
-    const min = o.radius + RIDER_RADIUS;
-    if (d >= min) continue;
-    const nx = d > 1e-6 ? dx / d : -Math.sin(state.heading);
-    const nz = d > 1e-6 ? dz / d : -Math.cos(state.heading);
-    state.x = o.x + nx * min;
-    state.z = o.z + nz * min;
-    const impact = -(Math.sin(state.heading) * nx + Math.cos(state.heading) * nz); // 1 = head-on
-    if (!hit || impact > hit.impact) hit = { o, impact };
-  }
+  // Head-on hit while riding straight: swing around on the side of the next gate.
+  const g = trail.activeGate;
+  const toGate = g ? angleDiff(Math.atan2(g.x - state.x, g.z - state.z), state.heading) : 0;
+  const hit = resolveCollisions(state, prev, obstacles, dt, state.contact, { steer, preferSide: Math.sign(toGate) });
   if (!hit) return;
-  // you only keep the speed you actually made along the obstacle
-  const actual = Math.hypot(state.x - prev.x, state.z - prev.z) / Math.max(dt, 1e-3);
-  state.speed = Math.min(state.speed, actual);
   if (hit.impact > 0.35 && state.bumpCooldown <= 0) {
     state.speed *= 1 - 0.6 * hit.impact;
     state.bumpCooldown = 1.2;
