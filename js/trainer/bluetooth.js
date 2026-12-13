@@ -24,6 +24,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function bluetoothSupport() {
   if (typeof navigator === 'undefined' || !('bluetooth' in navigator)) {
+    // Chrome on desktop Linux ships Web Bluetooth only behind a flag, so "use Chrome" would mislead.
+    const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+    if (/Linux/.test(ua) && !/Android/.test(ua) && /Chrome\//.test(ua)) {
+      return {
+        ok: false,
+        reason: 'Chrome on Linux keeps Web Bluetooth behind a flag. Open ' +
+          'chrome://flags/#enable-experimental-web-platform-features, set it to Enabled, ' +
+          'and relaunch the browser.',
+      };
+    }
     return {
       ok: false,
       reason: 'This browser has no Web Bluetooth. Use Chrome or Edge on desktop or Android ' +

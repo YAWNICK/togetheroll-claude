@@ -19,7 +19,7 @@ Right now the game is single player, runs entirely in the browser, and has no ba
 
 ## Connecting your trainer (Tacx Flux 2 Smart and others)
 
-1. Use **Chrome or Edge** on desktop (Windows, macOS, Linux, ChromeOS) or **Chrome on Android**. Firefox and Safari don't support Web Bluetooth. On iPhone or iPad, the [Bluefy](https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055) browser works.
+1. Use **Chrome or Edge** on desktop (Windows, macOS, ChromeOS) or **Chrome on Android**. On Linux, Chrome keeps Web Bluetooth behind a flag: open `chrome://flags/#enable-experimental-web-platform-features`, set it to **Enabled** and relaunch. Firefox and Safari don't support Web Bluetooth. On iPhone or iPad, the [Bluefy](https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055) browser works.
 2. Wake the trainer up by pedaling a few strokes.
 3. Close other apps that might be connected to the trainer, such as Zwift, Tacx Training or the Tacx Utility. A trainer only accepts a limited number of Bluetooth connections.
 4. Click **Connect trainer** and pick your trainer (e.g. `Tacx Flux 2 12345`) in the browser's dialog.
