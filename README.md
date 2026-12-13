@@ -86,6 +86,11 @@ npm test                      # unit tests (Node 20+, no dependencies)
 
 Web Bluetooth needs a secure context. `localhost` counts as one, and GitHub Pages serves HTTPS.
 
+### Hosting on GitHub Pages
+The site is plain static files with relative paths and a `.nojekyll`, so it can be served from any branch as-is:
+**Settings → Pages → Build and deployment → Source: "Deploy from a branch" → Branch: `main` (or the feature branch) / `(root)` → Save.**
+A minute later it's live at `https://<user>.github.io/togetheroll-claude/`.
+
 ```
 js/trainer/   ftms.js, fec.js, cps.js   protocol encode/parse (pure, unit-tested)
               bluetooth.js              Web Bluetooth connection, write queue, reconnect
